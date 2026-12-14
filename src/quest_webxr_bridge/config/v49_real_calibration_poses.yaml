@@ -1,0 +1,176 @@
+# Real-only v49 candidates checked against the running robot's configured
+# limits and the IK model. This is a static limit check, NOT hardware motion
+# approval. Keep both launch motion-arming arguments false until the mapping,
+# collision clearance, and actual tracking have been reviewed on site.
+
+schema_version: 1
+robot_version: 49
+created_at: "2026-10-23"
+updated_at: "2026-12-10"
+angle_unit: deg
+time_unit: s
+trajectory_time_base: monotonic_wall_time
+
+joint_layout:
+  command_topic: /quest_webxr/real/auto_arm_target
+  command_type: sensor_msgs/JointState
+  canonical_output_topic: /kuavo_arm_traj
+  canonical_output_owner: /quest_webxr_real/quest_webxr_control_contract_adapter
+  feedback_topic: /sensors_data_raw
+  feedback_type: kuavo_msgs/sensorsData
+  feedback_slice: "joint_data.joint_q[12:26]"
+  feedback_angle_unit: rad
+  command_frame: base_link
+  # Array order maps to these model joints; the wire names remain
+  # arm_joint_1..arm_joint_14 as required by the existing control contract.
+  joint_order:
+    - zarm_l1_joint
+    - zarm_l2_joint
+    - zarm_l3_joint
+    - zarm_l4_joint
+    - zarm_l5_joint
+    - zarm_l6_joint
+    - zarm_l7_joint
+    - zarm_r1_joint
+    - zarm_r2_joint
+    - zarm_r3_joint
+    - zarm_r4_joint
+    - zarm_r5_joint
+    - zarm_r6_joint
+    - zarm_r7_joint
+
+limit_sources:
+  checked_at: "2026-11-09"
+  downstream_workspace: /home/lab/kuavo-ros-opensource-1.3.3
+  runtime_description_param: /robot_description
+  runtime_description_sha256: e06c6f150cfb26d096cff987d2467be6a00b866f5f9fee1241ef0ead58a43e4f
+  runtime_robot_version: 49
+  runtime_only_half_up_body: true
+  downstream_urdf: src/kuavo_assets/models/biped_s49/urdf/biped_s49.urdf
+  downstream_urdf_sha256: 069901daab9c85eb94b09af5c652c23c9081138e2bd18a452206cff9117b4e46
+  ik_urdf: src/kuavo_assets/models/biped_s49/urdf/drake/biped_v3_arm.urdf
+  # Read-only SSH verification: downstream and pro6000 IK models match.
+  ik_urdf_sha256: a8034d0b22799c9761c4b6fc806827346fc0db5e37142a5006e02f82afb53535
+  downstream_motor_config: src/kuavo_assets/config/kuavo_v49/kuavo.json
+  downstream_motor_config_sha256: 2afa7eb2592bf30ed2002383fdc30bd10f7e7462c0981f02ad85431297773103
+  motor_software_arm_range_deg: [-180, 180]
+  policy: intersection_of_runtime_urdf_ik_and_motor_config_then_inset
+  minimum_inset_deg: 5.0
+  rounding: preview_bounds_rounded_inward_to_whole_degrees
+  # These are configured model limits, not measured mechanical hard stops.
+  physical_hard_stops_measured: false
+
+control_mode:
+  trajectory_mode: 2
+  safe_switch_service: /arm_traj_change_mode
+  state_query_service: /humanoid_get_arm_ctrl_mode
+  forbidden_for_entry: /humanoid_change_arm_ctrl_mode
+
+limits:
+  # Preserve the running full-robot model as the feedback envelope. Do not
+  # confuse conservative IK limits with physical feedback hard limits.
+  hard_lower_deg: [-180, -20, -90, -150, -90, -75, -40, -180, -120, -90, -150, -90, -40, -40]
+  hard_upper_deg: [90, 120, 90, 0, 90, 40, 40, 90, 20, 90, 0, 90, 75, 40]
+  ik_lower_deg: [-137.509871, -20, -90, -150, -90, -75, -40, -137.509871, -83.651838, -26.356059, -150, -90, -40, -40]
+  ik_upper_deg: [34.377468, 83.651838, 26.356059, 0, 90, 40, 40, 34.377468, 20, 90, 0, 90, 75, 40]
+  # Command/IK targets use the intersection plus >=5 deg clearance, including
+  # the tighter shoulder-pitch, shoulder-roll and asymmetric yaw IK limits.
+  preview_lower_deg: [-132, -15, -85, -145, -85, -70, -35, -132, -78, -21, -145, -85, -35, -35]
+  preview_upper_deg: [29, 78, 21, -5, 85, 35, 35, 29, 15, 85, -5, 85, 70, 35]
+
+safety_policy:
+  require_robot_version: 49
+  require_only_half_up_body: true
+  real_hardware_pose_reviewed: false
+  require_fresh_feedback_max_age_s: 0.30
+  require_no_external_target_stream: true
+  completion_tolerance_deg: 10.0
+  completion_hold_s: 1.0
+  max_commanded_joint_velocity_deg_s: 5.0
+  configured_joint_acceleration_deg_s2: 10.0
+  # The existing limiter resets velocity to zero on its final target snap;
+  # discrete peak deceleration is not strictly bounded by this setting.
+  strict_discrete_acceleration_bound_verified: false
+  hardware_collision_path_reviewed: false
+  hardware_tracking_validated: false
+
+poses:
+  home:
+    status: statically_within_configured_limits
+    description: "Nominal home candidate; actual entry is seeded from fresh measured feedback."
+    nominal_deg: [20, 0, 0, -30, 0, 0, 0, 20, 0, 0, -30, 0, 0, 0]
+
+  t:
+    status: statically_within_configured_limits
+    description: >-
+      Near-T candidate with shoulders abducted 70 deg and elbows flexed 10 deg.
+      Reduced after recorded +/-75 deg commands settled near +/-70 deg on hardware.
+      The downstream cause is unconfirmed; this changed candidate is not motion approval.
+    target_deg: [0, 70, 0, -10, 0, 0, 0, 0, -70, 0, -10, 0, 0, 0]
+
+  t_bent:
+    status: statically_within_configured_limits
+    description: "70 deg shoulder abduction as in T, with 100 deg of elbow flexion on both sides."
+    target_deg: [0, 70, 0, -100, 0, 0, 0, 0, -70, 0, -100, 0, 0, 0]
+
+  l:
+    status: statically_within_configured_limits
+    description: "20 deg shoulder abduction and 100 deg elbow flexion, matching T_BENT at both elbows."
+    target_deg: [0, 20, 0, -100, 0, 0, 0, 0, -20, 0, -100, 0, 0, 0]
+
+# Runtime timing/limits come from real_v49.yaml and the final output adapter.
+# Old MuJoCo timings, settled feedback and approvals are deliberately not
+# attached to these changed real-only targets.
+transitions:
+  home_to_t:
+    status: joint_limit_check_only
+    controller: webxr_joint_limiter
+    start_source: fresh_measured_feedback
+    target_pose: t
+  t_to_t_bent:
+    status: joint_limit_check_only
+    controller: webxr_joint_limiter
+    start_pose: t
+    target_pose: t_bent
+  t_bent_to_l:
+    status: joint_limit_check_only
+    controller: webxr_joint_limiter
+    start_pose: t_bent
+    target_pose: l
+
+validation_history:
+  - date: "2026-11-09"
+    environment: offline_with_readonly_downstream_limits
+    result: target_angles_inside_common_limits
+    notes:
+      - "Compared running /robot_description, downstream full/IK URDFs and motor configuration."
+      - "T and T_BENT shoulder abduction reduced from +/-90 to +/-75 deg."
+      - "T elbow target changed from -5 to -10 deg; L remains unchanged."
+      - "All nominal targets fit the common command envelope with >=5 deg clearance from model limits."
+      - "No hardware commands sent. Collision clearance and actual tracking remain unverified."
+  - date: "2026-11-16"
+    environment: offline_candidate_change_with_recorded_hardware_feedback
+    result: shoulder_targets_reduced_to_70_pending_hardware_validation
+    notes:
+      - "Recorded T commands were left +75/right -75 deg; measured shoulders settled near +70.07/-70.03 deg."
+      - "Reduced both T and T_BENT shoulder targets to +/-70 deg; other joints and poses are unchanged."
+      - "A downstream position limit versus a persistent tracking offset has not been distinguished."
+      - "No limits, completion tolerance, motion permissions or downstream settings were relaxed."
+      - "The new candidates still require hardware path and tracking validation."
+  - date: "2026-11-16"
+    environment: user_requested_automatic_pose_completion_change
+    result: completion_tolerance_relaxed_to_10_deg_pending_hardware_validation
+    notes:
+      - "User requested automatic pose completion tolerance 10 deg instead of 2 deg after persistent shoulder tracking errors."
+      - "The 1 second continuous completion hold remains required; this applies to staging and return poses."
+      - "Joint limits, command speeds, feedback freshness and IK handoff checks are unchanged."
+      - "This change accepts a larger pose error and does not fix downstream tracking or grant hardware approval."
+  - date: "2026-12-01"
+    environment: offline_fk_and_configured_limit_check
+    result: t_bent_elbow_flexion_increased_from_85_to_95_deg
+    notes:
+      - "User requested deeper inward elbow flexion at T_BENT; changed zarm_l4_joint and zarm_r4_joint from -85 to -95 deg."
+      - "Shoulder abduction stays at left +70/right -70 deg; T, L, HOME and wrist joint targets are unchanged."
+      - "Full and IK URDF forward kinematics predict each R6 wrist moves about 3.8 cm inward and 1.4 cm upward relative to the old T_BENT."
+      - "The existing joint limits, 5 deg/s speed limit and 10 deg completion tolerance remain unchanged."
+      - "No robot commands sent; physical clearance and actual tracking have not been tested for this target."

@@ -55,8 +55,11 @@ rostopic pub /robot_head_motion_data kuavo_msgs/robotHeadMotionData "{joint_data
 Enter the Docker container and source the ROS environment:
 
 ```bash
+docker start kuavo_container_GPU_6bdd8bcb && \
 docker exec -it kuavo_container_GPU_6bdd8bcb bash
+```
 
+```bash
 cd /root/kuavo_ws
 
 source scripts/source_webxr_ros_env.sh \
@@ -70,22 +73,27 @@ Start WebXR teleoperation:
 
 ```bash
 roslaunch quest_webxr_bridge quest_webxr_real.launch \
-    teleop_side:=both \
-    cert_file:=/root/kuavo_ws/.docker-runtime/webxr-certs/pro6000-real-lan.crt \
-    key_file:=/root/kuavo_ws/.docker-runtime/webxr-certs/pro6000-real-lan.key \
-    start_ik:=true \
-    enable_output:=false \
-    enable_head:=false \
-    publish_startup_head:=false \
-    allow_real_motion:=true \
-    real_pose_reviewed:=true
+  teleop_side:=both \
+  enable_thumb_swing:=false \
+  cert_file:=/root/kuavo_ws/.docker-runtime/webxr-certs/pro6000-real-lan.crt \
+  key_file:=/root/kuavo_ws/.docker-runtime/webxr-certs/pro6000-real-lan.key \
+  start_ik:=true \
+  enable_output:=false \
+  enable_head:=false \
+  publish_startup_head:=false \
+  allow_real_motion:=true \
+  real_pose_reviewed:=true \
+  enable_head_camera:=true \
+  head_camera_topic:=/cam_h/color/image_raw/compressed \
+  head_camera_view_ratio:=0.5 \
+  head_camera_fps:=20
 ```
 
 ## 2. Enable WebXR hand tracking in Quest3
 
 In the Quest3 browser, open the following URL:
 
-[https://192.168.0.59:8012/?ws=wss://192.168.0.59:8012&client=201](https://192.168.0.59:8012/?ws=wss://192.168.0.59:8012&client=201)
+[https://192.168.0.193:8012/?ws=wss://192.168.0.193:8012&client=201](https://192.168.0.193:8012/?ws=wss://192.168.0.193:8012&client=201)
 
 > [!NOTE]
 > The IP address in the URL is for our current side machine setup. Update both the HTTPS and WebSocket addresses if the side machine IP address changes.

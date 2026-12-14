@@ -1,0 +1,112 @@
+<launch>
+  <arg name="config" default="$(find quest_webxr_bridge)/config/real_v49.yaml"/>
+  <arg name="pose_config" default="$(find quest_webxr_bridge)/config/v49_real_calibration_poses.yaml"/>
+  <arg name="cert_file" default=""/>
+  <arg name="key_file" default=""/>
+  <arg name="teleop_side" default="both"/>
+  <arg name="enable_thumb_swing" default="true"/>
+  <!-- Camera preview is independent of head motion control. -->
+  <arg name="enable_head_camera" default="false"/>
+  <arg name="head_camera_topic" default="/cam_h/color/image_raw/compressed"/>
+  <arg name="head_camera_view_ratio" default="0.67"/>
+  <arg name="head_camera_fps" default="20"/>
+  <arg name="enable_output" default="false"/>
+  <arg name="enable_head" default="false"/>
+  <arg name="start_ik" default="true"/>
+  <!-- Execute the bridge with python3 resolved from the caller's PATH. This
+       preserves the project .venv-webxr selected by the launch shell instead
+       of the catkin wrapper's build-time /usr/bin/python3 shebang. -->
+  <arg name="webxr_python" default="$(optenv WEBXR_PYTHON python3)"/>
+  <!-- The bridge state machine owns the safe mode switch before automatic
+       staging. ik_ros_uni must never race it with a second mode request. -->
+  <!-- Hardware motion remains locked until the real pose path is reviewed. -->
+  <arg name="allow_real_motion" default="false"/>
+  <arg name="real_pose_reviewed" default="false"/>
+  <arg name="publish_startup_head" default="false"/>
+
+  <!-- Isolate real private parameters/services from subsequent sim launches. -->
+  <group ns="quest_webxr_real">
+  <remap from="/quest_webxr/arm_command_mode" to="/quest_webxr/real/arm_command_mode"/>
+  <remap from="/quest_webxr/auto_arm_target" to="/quest_webxr/real/auto_arm_target"/>
+  <remap from="/quest_webxr/hand_follow_enabled" to="/quest_webxr/real/hand_follow_enabled"/>
+  <remap from="/quest_webxr/arm_adapter_status" to="/quest_webxr/real/arm_adapter_status"/>
+  <remap from="/quest3/set_arm_mode_changing" to="/quest_webxr/real/set_arm_mode_changing"/>
+  <remap from="/quest3/set_two_stage_ik" to="/quest_webxr/real/set_two_stage_ik"/>
+  <rosparam command="load" file="$(arg config)" ns="quest_webxr_kuavo_bridge"/>
+  <rosparam command="load" file="$(arg pose_config)" ns="quest_webxr_kuavo_bridge/pose_config"/>
+
+  <group if="$(arg start_ik)">
+    <!-- Reuse the proven Python IK path for WebXR target poses. Its output is
+         normalized below to the fuller JointState layout found in the C++
+         Quest3 reference bag. -->
+    <node pkg="motion_capture_ik"
+          type="ik_ros_uni.py"
+          name="ik_ros_uni"
+          args="--ctrl_arm_idx 2 --ik_type_idx 0 --send_srv=0 --control_torso=false --control_finger_type=0 --predict_gesture=false --ee_type=qiangnao --hand_reference_mode=thumb_index --use_two_stage_ik=true"
+          output="screen">
+      <param name="use_arm_collision" value="false"/>
+      <remap from="/leju_quest_bone_poses"
+             to="/quest_webxr/real/unused_quest_bone_poses"/>
+      <remap from="/quest_joystick_data"
+             to="/quest_webxr/real/unused_quest_joystick_data"/>
+      <!-- Keep WebXR targets away from the downstream standby C++ IK. -->
+      <remap from="/ik/two_arm_hand_pose_cmd"
+             to="/quest_webxr/real/two_arm_hand_pose_cmd"/>
+      <!-- The reference task1 bag was produced by ik_ros_uni_cpp_node, whose
+           JointState contains position, velocity and effort. Keep the proven
+           Python solver for WebXR retargeting, but route its output through a
+           small format/synchronization adapter before exposing canonical
+           control topics. -->
+      <remap from="/kuavo_arm_traj"
+             to="/quest_webxr/real/internal_ik_arm_traj"/>
+      <!-- External WebXR supplies the real six-channel hand command. Once
+           ik_ros_uni switches to external-pose mode its internal hand state is
+           empty and would otherwise interleave zero commands into the bag. -->
+      <remap from="control_robot_hand_position"
+             to="/quest_webxr/real/internal_ik_hand_unused"/>
+    </node>
+    <node pkg="quest_webxr_bridge"
+          type="quest_webxr_control_contract_adapter.py"
+          name="quest_webxr_control_contract_adapter"
+          output="screen">
+      <rosparam command="load" file="$(arg config)"/>
+      <param name="teleop_side" value="$(arg teleop_side)"/>
+      <param name="enable_thumb_swing" value="$(arg enable_thumb_swing)" type="bool"/>
+      <rosparam command="load" file="$(arg pose_config)" ns="pose_config"/>
+      <!-- Lock the final publisher as well as the bridge state machine. -->
+      <param name="require_explicit_motion_arm" value="true"/>
+      <param name="guard_idle_downstream_ik" value="true"/>
+      <param name="arm_input_topic" value="/quest_webxr/real/internal_ik_arm_traj"/>
+      <param name="hand_input_topic" value="/quest_webxr/real/internal_hand_position"/>
+      <param name="allow_real_motion" value="$(arg allow_real_motion)"/>
+      <param name="real_pose_reviewed" value="$(arg real_pose_reviewed)"/>
+    </node>
+  </group>
+
+  <node pkg="quest_webxr_bridge"
+        type="quest_webxr_kuavo_bridge.py"
+        name="quest_webxr_kuavo_bridge"
+        launch-prefix="$(arg webxr_python)"
+        output="screen">
+    <param name="cert_file" value="$(arg cert_file)"/>
+    <param name="key_file" value="$(arg key_file)"/>
+    <param name="teleop_side" value="$(arg teleop_side)"/>
+    <param name="enable_thumb_swing" value="$(arg enable_thumb_swing)" type="bool"/>
+    <param name="enable_output" value="$(arg enable_output)"/>
+    <param name="enable_head_camera" value="$(arg enable_head_camera)" type="bool"/>
+    <param name="head_camera_topic" value="$(arg head_camera_topic)" type="str"/>
+    <param name="head_camera_view_ratio" value="$(arg head_camera_view_ratio)" type="double"/>
+    <param name="head_camera_fps" value="$(arg head_camera_fps)" type="double"/>
+    <param name="enable_head" value="$(arg enable_head)"/>
+    <param name="require_explicit_motion_arm" value="true"/>
+    <param name="guard_idle_downstream_ik" value="true"/>
+    <param name="adapter_node" value="/quest_webxr_real/quest_webxr_control_contract_adapter"/>
+    <param name="arm_command_topic" value="/quest_webxr/real/two_arm_hand_pose_cmd"/>
+    <param name="allow_real_motion" value="$(arg allow_real_motion)"/>
+    <param name="real_pose_reviewed" value="$(arg real_pose_reviewed)"/>
+    <param name="publish_startup_head" value="$(arg publish_startup_head)"/>
+    <remap from="/control_robot_hand_position"
+           to="/quest_webxr/real/internal_hand_position"/>
+  </node>
+  </group>
+</launch>
